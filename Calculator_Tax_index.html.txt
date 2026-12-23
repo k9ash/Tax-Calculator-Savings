@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ontario Couples Tax Planner</title>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17302a;--mute:#5b6f69;--line:#d5dfdb;--accent:#0b6e55;--soft:#e2f1eb;--warn:#a33b12}
+@media(prefers-color-scheme:dark){:root{--bg:#101a17;--card:#192622;--ink:#e6f0ec;--mute:#9db3ab;--line:#30433c;--accent:#5fcfae;--soft:#1f3a32;--warn:#ff9c73}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 2px}h2{font-size:1.1rem;margin:0 0 10px}
+p{margin:6px 0}.mute{color:var(--mute);font-size:.88rem}.warn{color:var(--warn);font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.two{display:grid;gap:14px;grid-template-columns:1fr 1fr}.two .card{margin:0}
+.top{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--bg);padding:8px 0}
+.top div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:.8rem}
+.top b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.top .win{background:var(--soft)}.top .win b{color:var(--accent)}
+label{display:block;font-size:.88rem;margin:8px 0}
+input,select,button{font:inherit;color:inherit}
+input[type=number],input[type=text],select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent);vertical-align:middle;margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.acct{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.acct.off .body{opacity:.4}
+table{width:100%;border-collapse:collapse;font-size:.92rem;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+button{background:var(--accent);color:var(--card);border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer;margin:8px 8px 0 0}
+button.alt{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+summary{cursor:pointer;font-weight:600}
+@media(max-width:720px){.two{grid-template-columns:1fr}.top b{font-size:1rem}}
+</style>
+</head>
+<body>
+<main>
+<h1>Ontario Couples Tax Planner</h1>
+<p class="mute" id="deadline"></p>
+
+<div class="top">
+  <div>Tax with no contributions<b id="t0"></b></div>
+  <div>Tax with your plan<b id="t1"></b></div>
+  <div class="win">You save<b id="ts"></b></div>
+</div>
+
+<section class="card">
+  <h2>Find the best combination</h2>
+  <div class="grid">
+    <label>Total cash you can contribute as a couple<input type="number" min="0" data-k="budget"></label>
+    <label>Who claims the deductions?
+      <select data-k="mode"><option value="both">Best split between us</option><option value="0">First partner only</option><option value="1">Second partner only</option></select>
+    </label>
+  </div>
+  <div id="best"></div>
+  <button id="apply">Use this combination</button><button id="clear" class="alt">Clear contributions</button>
+  <p class="mute">Switch an account off below and it is left out of the combination.</p>
+</section>
+
+<div class="two" id="people"></div>
+
+<section class="card">
+  <h2>Where should the next $1,000 go?</h2>
+  <div id="next"></div>
+</section>
+
+<section class="card">
+  <h2><label style="font-size:1.1rem;margin:0"><input type="checkbox" data-k="resp.on">RESP for children</label></h2>
+  <div id="respBody">
+    <div class="grid">
+      <label>Number of children<input type="number" min="0" data-k="kids"></label>
+      <label>RESP contribution this year<input type="number" min="0" data-k="resp.v"></label>
+    </div>
+    <p id="respOut"></p>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Growth toward a home</h2>
+  <div class="grid">
+    <label>Years invested<input type="number" min="0" max="50" data-k="yrs"></label>
+    <label>Assumed yearly return (%)<input type="number" step="0.1" data-k="ret"></label>
+  </div>
+  <label><input type="checkbox" data-k="reinvest">Invest the tax savings too</label>
+  <p id="growth"></p>
+</section>
+
+<details class="card">
+  <summary>Tax rates and limits (edit for a new year)</summary>
+  <p class="mute">Brackets are written as "starts at : rate %", separated by commas.</p>
+  <div class="grid" id="settings"></div>
+  <button id="reset" class="alt">Restore 2026 values</button>
+</details>
+
+<section class="card">
+  <label><input type="checkbox" id="remember">Remember our numbers on this device</label>
+  <p class="mute">Your numbers are never sent anywhere. With this off, they disappear when you close the page.</p>
+  <p class="mute">This is an estimate for employees living in Ontario. It leaves out dividends, capital gains, self-employment, spousal and child credits, donations, tuition, and benefits such as the Canada Child Benefit. It is not tax advice.</p>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const TAX2026={year:2026,
+ fed:"0:14, 58523:20.5, 117045:26, 181440:29, 258482:33",
+ on:"0:5.05, 53891:9.15, 107785:11.16, 150000:12.16, 220000:13.16",
+ bpaMax:16452,bpaMin:14829,cea:1501,onBpa:12989,sur1:5818,sur2:7446,onRed:300,
+ cppEx:3500,ympe:74600,yampe:85000,cppRate:5.95,cppBase:4.95,cpp2:4,eiMax:68900,eiRate:1.63,
+ cesgRate:20,cesgBase:2500};
+const LABELS={year:"Tax year",fed:"Federal brackets",on:"Ontario brackets",bpaMax:"Federal basic amount (maximum)",bpaMin:"Federal basic amount (minimum)",cea:"Canada employment amount",onBpa:"Ontario basic amount",sur1:"Ontario 20% surtax starts at",sur2:"Ontario extra 36% surtax starts at",onRed:"Ontario tax reduction (basic)",cppEx:"CPP exemption",ympe:"CPP first ceiling",yampe:"CPP second ceiling",cppRate:"CPP rate %",cppBase:"CPP base rate % (credit part)",cpp2:"CPP2 rate %",eiMax:"EI maximum earnings",eiRate:"EI rate %",cesgRate:"RESP grant %",cesgBase:"RESP yearly amount that earns the grant, per child"};
+const person=(name,sal,rRoom)=>({name,sal,oth:0,fRoom:8000,rRoom,tRoom:7000,fhsa:{on:true,v:0},rrsp:{on:true,v:0},tfsa:{on:true,v:0}});
+let S={p:[person("Partner 1",110000,20000),person("Partner 2",65000,10000)],
+ budget:15000,mode:"both",kids:1,resp:{on:false,v:0},yrs:5,ret:5,reinvest:true,tax:{...TAX2026}};
+const KEY="ontarioCouplePlanner";
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.p&&s.tax){S=s;$("remember").checked=true}}catch(e){}
+
+const n=v=>Math.max(0,Number(v)||0);
+const money=v=>"$"+Math.round(v).toLocaleString("en-CA");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const get=k=>k.split(".").reduce((o,x)=>o[x],S);
+const put=(k,v)=>{const a=k.split("."),l=a.pop();a.reduce((o,x)=>o[x],S)[l]=v};
+const parse=t=>String(t).split(",").map(x=>x.split(":").map(Number)).filter(x=>x.length==2&&!x.some(isNaN)).sort((a,b)=>a[0]-b[0]);
+const progressive=(inc,br)=>br.reduce((sum,[from,rate],i)=>sum+Math.max(0,Math.min(inc,i+1<br.length?br[i+1][0]:Infinity)-from)*rate/100,0);
+
+function health(t){
+ if(t<=20000)return 0;
+ if(t<=36000)return Math.min(300,(t-20000)*.06);
+ if(t<=48000)return 300+Math.min(150,(t-36000)*.06);
+ if(t<=72000)return 450+Math.min(150,(t-48000)*.25);
+ if(t<=200000)return 600+Math.min(150,(t-72000)*.25);
+ return 750+Math.min(150,(t-200000)*.25);
+}
+function calc(p,ded){
+ const T=S.tax,fb=parse(T.fed),ob=parse(T.on),sal=n(p.sal);
+ const cpp=Math.max(0,Math.min(sal,n(T.ympe))-n(T.cppEx))*n(T.cppRate)/100;
+ const base=n(T.cppRate)?cpp*n(T.cppBase)/n(T.cppRate):0;
+ const cpp2=Math.max(0,Math.min(sal,n(T.yampe))-n(T.ympe))*n(T.cpp2)/100;
+ const ei=Math.min(sal,n(T.eiMax))*n(T.eiRate)/100;
+ const ti=Math.max(0,sal+n(p.oth)-(cpp-base)-cpp2-ded);
+ let bpa=n(T.bpaMax);
+ if(fb.length>=5){const lo=fb[3][0],hi=fb[4][0];bpa-=(n(T.bpaMax)-n(T.bpaMin))*Math.min(1,Math.max(0,(ti-lo)/(hi-lo)))}
+ const fr=fb.length?fb[0][1]/100:0,or=ob.length?ob[0][1]/100:0;
+ const fed=Math.max(0,progressive(ti,fb)-fr*(bpa+base+ei+Math.min(sal,n(T.cea))));
+ let on=Math.max(0,progressive(ti,ob)-or*(n(T.onBpa)+base+ei));
+ on+=Math.max(0,on-n(T.sur1))*.2+Math.max(0,on-n(T.sur2))*.36;
+ on=Math.max(0,on-Math.max(0,2*n(T.onRed)-on));
+ on+=health(ti);
+ return{fed,on,tax:fed+on,pay:cpp+cpp2+ei,net:sal+n(p.oth)-fed-on-cpp-cpp2-ei};
+}
+const used=(p,a,room)=>p[a].on?Math.min(n(p[a].v),n(p[room])):0;
+const deduct=p=>used(p,"fhsa","fRoom")+used(p,"rrsp","rRoom");
+const cap=p=>(p.fhsa.on?n(p.fRoom):0)+(p.rrsp.on?n(p.rRoom):0);
+
+function findBest(mode){
+ const B=n(S.budget),base=S.p.map(p=>calc(p,0).tax),c=S.p.map(cap);
+ if(mode==="0")c[1]=0; if(mode==="1")c[0]=0;
+ const save=d=>S.p.reduce((s,p,i)=>s+base[i]-calc(p,d[i]).tax,0);
+ const hi=Math.min(B,c[0]),lo=Math.min(hi,Math.max(0,B-c[1]));
+ let best=null;
+ const step=Math.max(50,(hi-lo)/2000);
+ const test=a=>{const d=[a,Math.min(B-a,c[1])],s=save(d);if(!best||s>best.s+.01)best={d,s}};
+ for(let a=lo;a<hi;a+=step)test(a);
+ test(hi);
+ // Do not spend deductions that save no tax
+ [0,1].forEach(i=>{while(best.d[i]>0){const d=[...best.d];d[i]=Math.max(0,d[i]-100);if(save(d)<best.s-.01)break;best.d=d}});
+ const mix=S.p.map((p,i)=>{const f=p.fhsa.on?Math.min(best.d[i],n(p.fRoom)):0;return{fhsa:f,rrsp:best.d[i]-f,tfsa:0}});
+ let left=B-best.d[0]-best.d[1];
+ const resp=S.resp.on?Math.min(left,n(S.kids)*n(S.tax.cesgBase)):0;left-=resp;
+ S.p.forEach((p,i)=>{if(p.tfsa.on){mix[i].tfsa=Math.min(left,n(p.tRoom));left-=mix[i].tfsa}});
+ return{mix,resp,left,s:best.s};
+}
+
+function build(){
+ $("people").innerHTML=S.p.map((p,i)=>{
+  const f=(l,k)=>`<label>${l}<input type="number" min="0" data-k="p.${i}.${k}"></label>`;
+  const a=(k,room,title,note)=>`<div class="acct" id="a${i}${k}"><label><input type="checkbox" data-k="p.${i}.${k}.on"><b>${title}</b></label>
+   <div class="body"><div class="grid">${f("Contribution this year",k+".v")}${f("Room available",room)}</div>
+   <input type="range" min="0" step="100" aria-label="${title} contribution" data-k="p.${i}.${k}.v" data-room="p.${i}.${room}">
+   <div class="mute">${note}</div><div class="warn" id="w${i}${k}"></div></div></div>`;
+  return `<section class="card"><label>Name<input type="text" data-k="p.${i}.name"></label>
+  <div class="grid">${f("Yearly salary","sal")}${f("Other taxable income","oth")}</div>
+  ${a("fhsa","fRoom","FHSA","Lowers tax now. Tax-free when used for a first home.")}
+  ${a("rrsp","rRoom","RRSP","Lowers tax now. Taxed when withdrawn. A spousal RRSP uses the contributor's room and deduction.")}
+  ${a("tfsa","tRoom","TFSA","No tax savings this year. Growth is tax-free.")}
+  <div id="o${i}" style="margin-top:12px"></div></section>`}).join("");
+ $("settings").innerHTML=Object.keys(LABELS).map(k=>`<label>${LABELS[k]}<input type="${k=="fed"||k=="on"?"text":"number"}" step="any" data-k="tax.${k}"></label>`).join("");
+ fill();
+}
+function fill(skip){
+ document.querySelectorAll("[data-k]").forEach(e=>{
+  if(e.dataset.room)e.max=Math.max(n(get(e.dataset.room)),100);
+  if(e===skip)return;
+  const v=get(e.dataset.k);
+  if(e.type=="checkbox")e.checked=!!v;else e.value=v;
+ });
+}
+function render(){
+ const y=n(S.tax.year),r=new Date(y+1,0,60);
+ if(r.getDay()==6)r.setDate(r.getDate()+2);else if(r.getDay()==0)r.setDate(r.getDate()+1);
+ $("deadline").textContent=`${y} tax year. FHSA deadline: December 31, ${y}. RRSP deadline: ${r.toLocaleDateString("en-CA",{month:"long",day:"numeric",year:"numeric"})}.`;
+ const name=S.p.map((p,i)=>esc(p.name||"Partner "+(i+1)));
+ const sel=document.querySelector('[data-k="mode"]');
+ [0,1].forEach(i=>sel.options[i+1].textContent=(S.p[i].name||"Partner "+(i+1))+" only");
+ const b0=S.p.map(p=>calc(p,0)),b1=S.p.map(p=>calc(p,deduct(p)));
+ const t0=b0[0].tax+b0[1].tax,t1=b1[0].tax+b1[1].tax,saved=t0-t1;
+ $("t0").textContent=money(t0);$("t1").textContent=money(t1);$("ts").textContent=money(saved);
+ S.p.forEach((p,i)=>{
+  $("o"+i).innerHTML=`<table><tr><th></th><th>Before</th><th>With plan</th></tr>
+  <tr><td>Federal tax</td><td>${money(b0[i].fed)}</td><td>${money(b1[i].fed)}</td></tr>
+  <tr><td>Ontario tax</td><td>${money(b0[i].on)}</td><td>${money(b1[i].on)}</td></tr>
+  <tr><td>CPP and EI</td><td>${money(b0[i].pay)}</td><td>${money(b1[i].pay)}</td></tr>
+  <tr><td>Income after tax, CPP and EI</td><td>${money(b0[i].net)}</td><td>${money(b1[i].net)}</td></tr>
+  <tr><td><b>Tax saved</b></td><td></td><td><b>${money(b0[i].tax-b1[i].tax)}</b></td></tr></table>`;
+  [["fhsa","fRoom"],["rrsp","rRoom"],["tfsa","tRoom"]].forEach(([a,room])=>{
+   $("a"+i+a).classList.toggle("off",!p[a].on);
+   $("w"+i+a).textContent=p[a].on&&n(p[a].v)>n(p[room])?"This is over the room available. The extra is not counted, and the CRA can charge a penalty.":"";
+  });
+ });
+ const b=findBest(S.mode),alt=["0","1","both"].map(m=>findBest(m).s);
+ $("best").innerHTML=`<table><tr><th></th><th>${name[0]}</th><th>${name[1]}</th></tr>
+ ${["fhsa","rrsp","tfsa"].map(a=>`<tr><td>${a.toUpperCase()}</td><td>${money(b.mix[0][a])}</td><td>${money(b.mix[1][a])}</td></tr>`).join("")}</table>
+ ${S.resp.on?`<p>RESP: ${money(b.resp)}</p>`:""}
+ <p><b>Tax saved: ${money(b.s)}</b></p>
+ <p class="mute">Same cash, deductions claimed by ${name[0]} only: ${money(alt[0])}. By ${name[1]} only: ${money(alt[1])}. Best split: ${money(alt[2])}.</p>
+ ${b.left>0?`<p class="warn">${money(b.left)} does not fit in the room and accounts you have switched on.</p>`:""}`;
+ $("next").innerHTML=`<table><tr><th></th><th>Tax saved on next $1,000</th></tr>${S.p.map((p,i)=>`<tr><td>${name[i]}, FHSA or RRSP</td><td>${cap(p)-deduct(p)>=1000?money(b1[i].tax-calc(p,deduct(p)+1000).tax):"Not enough room"}</td></tr>`).join("")}<tr><td>Either TFSA</td><td>$0</td></tr></table>
+ <p class="mute">One partner can give the other cash to contribute. The account owner claims an FHSA deduction.</p>`;
+ $("respBody").style.display=S.resp.on?"":"none";
+ const rv=S.resp.on?n(S.resp.v):0,grant=Math.min(rv,n(S.kids)*n(S.tax.cesgBase))*n(S.tax.cesgRate)/100;
+ $("respOut").textContent=`Government grant: about ${money(grant)}. An RESP does not lower your tax. Unused grant room from past years is not included.`;
+ const put=S.p.reduce((s,p)=>s+deduct(p)+used(p,"tfsa","tRoom"),0)+rv+grant,g=Math.pow(1+(Number(S.ret)||0)/100,n(S.yrs));
+ $("growth").innerHTML=`${money(put)} invested${S.reinvest?` plus ${money(saved)} in tax savings`:""} could become <b>${money((put+(S.reinvest?saved:0))*g)}</b> after ${n(S.yrs)} years. Returns are not guaranteed, and this is before any tax on withdrawals.`;
+ try{$("remember").checked?localStorage.setItem(KEY,JSON.stringify(S)):localStorage.removeItem(KEY)}catch(e){}
+}
+document.addEventListener("input",e=>{
+ const k=e.target.dataset.k;
+ if(k){put(k,e.target.type=="checkbox"?e.target.checked:e.target.type=="number"||e.target.type=="range"?(e.target.value===""?"":Number(e.target.value)):e.target.value);fill(e.target)}
+ render();
+});
+$("apply").onclick=()=>{const b=findBest(S.mode);S.p.forEach((p,i)=>["fhsa","rrsp","tfsa"].forEach(a=>p[a].v=Math.round(b.mix[i][a])));if(S.resp.on)S.resp.v=Math.round(b.resp);fill();render()};
+$("clear").onclick=()=>{S.p.forEach(p=>["fhsa","rrsp","tfsa"].forEach(a=>p[a].v=0));S.resp.v=0;fill();render()};
+$("reset").onclick=()=>{S.tax={...TAX2026};fill();render()};
+build();render();
+</script>
+</body>
+</html>
